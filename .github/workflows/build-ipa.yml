@@ -1,0 +1,69 @@
+name: Build IPA
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: macos-15
+    steps:
+      - name: Baixar o código
+        uses: actions/checkout@v4
+
+      - name: Usar o Xcode estável mais recente
+        uses: maxim-lobanov/setup-xcode@v1
+        with:
+          xcode-version: latest-stable
+
+      - name: Instalar o XcodeGen
+        run: brew install xcodegen
+
+      - name: Gerar o projeto Xcode
+        run: xcodegen generate
+
+      - name: Compilar sem assinatura
+        run: |
+          set -o pipefail
+          xcodebuild archive \
+            -project Batida.xcodeproj \
+            -scheme Batida \
+            -configuration Release \
+            -sdk iphoneos \
+            -destination 'generic/platform=iOS' \
+            -archivePath build/Batida.xcarchive \
+            CODE_SIGNING_ALLOWED=NO \
+            CODE_SIGNING_REQUIRED=NO \
+            CODE_SIGN_IDENTITY="" \
+            2>&1 | tee build.log
+
+      - name: Empacotar o .ipa
+        run: |
+          mkdir -p Payload
+          cp -R build/Batida.xcarchive/Products/Applications/Batida.app Payload/
+          zip -qry Batida.ipa Payload
+
+      - name: Guardar o .ipa como artefato
+        uses: actions/upload-artifact@v4
+        with:
+          name: Batida-ipa
+          path: Batida.ipa
+
+      - name: Publicar na release "latest"
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: latest
+          name: Batida (última versão)
+          prerelease: true
+          files: Batida.ipa
+
+      - name: Guardar o log se algo falhar
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: build-log
+          path: build.log
