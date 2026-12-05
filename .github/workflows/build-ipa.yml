@@ -33,6 +33,19 @@ jobs:
           fi
           ls -la Batida
 
+      - name: Garantir Batida-Bridging-Header.h
+        run: |
+          mkdir -p Batida
+          if [ ! -f "Batida/Batida-Bridging-Header.h" ]; then
+            FOUND=$(find Batida -name "*Bridging-Header.h" | head -n 1)
+            if [ -n "$FOUND" ]; then
+              cp "$FOUND" Batida/Batida-Bridging-Header.h
+            else
+              touch Batida/Batida-Bridging-Header.h
+            fi
+          fi
+          ls -la Batida/Batida-Bridging-Header.h
+
       - name: Usar o Xcode estável mais recente
         uses: maxim-lobanov/setup-xcode@v1
         with:
