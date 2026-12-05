@@ -15,12 +15,14 @@ jobs:
       - name: Baixar o código
         uses: actions/checkout@v4
 
-      - name: Extrair código fonte (batida.zip)
+      - name: Extrair código fonte (batida-ios.zip)
         run: |
-          if [ -f "batida.zip" ]; then
-            unzip -q -o batida.zip -d _extracted_batida
+          if [ -f "batida-ios.zip" ]; then
+            unzip -q -o batida-ios.zip -d _extracted_batida
             if [ -d "_extracted_batida/Batida" ]; then
               mv "_extracted_batida/Batida" ./Batida
+            elif [ -d "_extracted_batida/batida-ios" ]; then
+              mv "_extracted_batida/batida-ios" ./Batida
             elif [ -d "_extracted_batida/batida" ]; then
               mv "_extracted_batida/batida" ./Batida
             else
