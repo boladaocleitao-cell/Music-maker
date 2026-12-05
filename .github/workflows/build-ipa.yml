@@ -15,6 +15,22 @@ jobs:
       - name: Baixar o código
         uses: actions/checkout@v4
 
+      - name: Extrair código fonte (batida.zip)
+        run: |
+          if [ -f "batida.zip" ]; then
+            unzip -q -o batida.zip -d _extracted_batida
+            if [ -d "_extracted_batida/Batida" ]; then
+              mv "_extracted_batida/Batida" ./Batida
+            elif [ -d "_extracted_batida/batida" ]; then
+              mv "_extracted_batida/batida" ./Batida
+            else
+              mkdir -p ./Batida
+              cp -R _extracted_batida/* ./Batida/
+            fi
+            rm -rf _extracted_batida
+          fi
+          ls -la Batida
+
       - name: Usar o Xcode estável mais recente
         uses: maxim-lobanov/setup-xcode@v1
         with:
@@ -24,13 +40,12 @@ jobs:
         run: brew install xcodegen
 
       - name: Gerar o projeto Xcode
-        run: 
-    unzip -o batida.zip
-    mv -n batida Batida 2>/dev/null || true
-    xcodegen generate
+        run: xcodegen generate
+
       - name: Compilar sem assinatura
         run: |
           set -o pipefail
+          rm -rf build
           xcodebuild archive \
             -project Batida.xcodeproj \
             -scheme Batida \
@@ -45,15 +60,18 @@ jobs:
 
       - name: Empacotar o .ipa
         run: |
+          rm -rf Payload Batida.ipa
           mkdir -p Payload
           cp -R build/Batida.xcarchive/Products/Applications/Batida.app Payload/
           zip -qry Batida.ipa Payload
+          ls -lh Batida.ipa
 
       - name: Guardar o .ipa como artefato
         uses: actions/upload-artifact@v4
         with:
           name: Batida-ipa
           path: Batida.ipa
+          if-no-files-found: error
 
       - name: Publicar na release "latest"
         uses: softprops/action-gh-release@v2
@@ -61,6 +79,7 @@ jobs:
           tag_name: latest
           name: Batida (última versão)
           prerelease: true
+          make_latest: "true"
           files: Batida.ipa
 
       - name: Guardar o log se algo falhar
@@ -69,3 +88,4 @@ jobs:
         with:
           name: build-log
           path: build.log
+          if-no-files-found: ignore
