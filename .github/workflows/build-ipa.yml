@@ -24,8 +24,10 @@ jobs:
         run: brew install xcodegen
 
       - name: Gerar o projeto Xcode
-        run: xcodegen generate
-
+        run: 
+    unzip -o batida.zip
+    mv -n batida Batida 2>/dev/null || true
+    xcodegen generate
       - name: Compilar sem assinatura
         run: |
           set -o pipefail
