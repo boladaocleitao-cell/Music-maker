@@ -12,39 +12,29 @@ jobs:
   build:
     runs-on: macos-15
     steps:
-      - name: Baixar o código
+      - name: Baixar o repositório
         uses: actions/checkout@v4
 
-      - name: Extrair código fonte (batida-ios.zip)
+      - name: Preparar o projeto (usa o zip, se existir)
         run: |
-          if [ -f "batida-ios.zip" ]; then
-            unzip -q -o batida-ios.zip -d _extracted_batida
-            if [ -d "_extracted_batida/Batida" ]; then
-              mv "_extracted_batida/Batida" ./Batida
-            elif [ -d "_extracted_batida/batida-ios" ]; then
-              mv "_extracted_batida/batida-ios" ./Batida
-            elif [ -d "_extracted_batida/batida" ]; then
-              mv "_extracted_batida/batida" ./Batida
-            else
-              mkdir -p ./Batida
-              cp -R _extracted_batida/* ./Batida/
-            fi
-            rm -rf _extracted_batida
+          rm -rf app
+          ZIP=$(ls *.zip 2>/dev/null | head -1 || true)
+          if [ -n "$ZIP" ]; then
+            echo "Extraindo $ZIP para app/"
+            mkdir app
+            unzip -q "$ZIP" -d app
+            YML=$(find app -name project.yml | head -1)
+          else
+            YML=$(find . -maxdepth 2 -name project.yml -not -path './.git/*' | head -1)
           fi
-          ls -la Batida
-
-      - name: Garantir Batida-Bridging-Header.h
-        run: |
-          mkdir -p Batida
-          if [ ! -f "Batida/Batida-Bridging-Header.h" ]; then
-            FOUND=$(find Batida -name "*Bridging-Header.h" | head -n 1)
-            if [ -n "$FOUND" ]; then
-              cp "$FOUND" Batida/Batida-Bridging-Header.h
-            else
-              touch Batida/Batida-Bridging-Header.h
-            fi
+          if [ -z "$YML" ]; then
+            echo "project.yml não encontrado. Envie o batida-ios.zip na raiz do repositório."
+            exit 1
           fi
-          ls -la Batida/Batida-Bridging-Header.h
+          DIR=$(dirname "$YML")
+          echo "Projeto em: $DIR"
+          ls "$DIR" "$DIR/Batida"
+          echo "APP_DIR=$DIR" >> "$GITHUB_ENV"
 
       - name: Usar o Xcode estável mais recente
         uses: maxim-lobanov/setup-xcode@v1
@@ -55,12 +45,13 @@ jobs:
         run: brew install xcodegen
 
       - name: Gerar o projeto Xcode
+        working-directory: ${{ env.APP_DIR }}
         run: xcodegen generate
 
       - name: Compilar sem assinatura
+        working-directory: ${{ env.APP_DIR }}
         run: |
           set -o pipefail
-          rm -rf build
           xcodebuild archive \
             -project Batida.xcodeproj \
             -scheme Batida \
@@ -71,22 +62,20 @@ jobs:
             CODE_SIGNING_ALLOWED=NO \
             CODE_SIGNING_REQUIRED=NO \
             CODE_SIGN_IDENTITY="" \
-            2>&1 | tee build.log
+            2>&1 | tee "$GITHUB_WORKSPACE/build.log"
 
       - name: Empacotar o .ipa
+        working-directory: ${{ env.APP_DIR }}
         run: |
-          rm -rf Payload Batida.ipa
           mkdir -p Payload
           cp -R build/Batida.xcarchive/Products/Applications/Batida.app Payload/
-          zip -qry Batida.ipa Payload
-          ls -lh Batida.ipa
+          zip -qry "$GITHUB_WORKSPACE/Batida.ipa" Payload
 
       - name: Guardar o .ipa como artefato
         uses: actions/upload-artifact@v4
         with:
           name: Batida-ipa
           path: Batida.ipa
-          if-no-files-found: error
 
       - name: Publicar na release "latest"
         uses: softprops/action-gh-release@v2
@@ -94,7 +83,6 @@ jobs:
           tag_name: latest
           name: Batida (última versão)
           prerelease: true
-          make_latest: "true"
           files: Batida.ipa
 
       - name: Guardar o log se algo falhar
@@ -103,4 +91,3 @@ jobs:
         with:
           name: build-log
           path: build.log
-          if-no-files-found: ignore
